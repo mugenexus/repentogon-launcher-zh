@@ -1,0 +1,6 @@
+audit.txt
+audit.on
+steam-status.txt
+launcher.txt
+*.bak
+*.tmp
