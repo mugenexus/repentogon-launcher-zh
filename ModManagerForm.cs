@@ -125,8 +125,8 @@ namespace IsaacModManager
             topPanel.Controls.AddRange(new Control[] { lblPath, txtModsPath, btnBrowse, btnRefresh, btnConflict, btnLaunch, lblStatus });
 
             // Main layout
-            var splitLeft = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterDistance = 240, Padding = new Padding(8, 0, 8, 8) };
-            var splitRight = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2, SplitterDistance = 610 };
+            var splitLeft = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, Padding = new Padding(8, 0, 8, 8) };
+            var splitRight = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
             splitLeft.Panel2.Controls.Add(splitRight);
 
             // Left tabs: 分组 / 预设
@@ -137,7 +137,7 @@ namespace IsaacModManager
             lstGroups = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
             lstGroups.SelectedIndexChanged += (s, e) => OnGroupSelected();
 
-            var grpBtnPanel = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 104, ColumnCount = 3, RowCount = 3, Padding = new Padding(2) };
+            var grpBtnPanel = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 108, ColumnCount = 3, RowCount = 3, Padding = new Padding(1) };
             for (int i = 0; i < 3; i++) grpBtnPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
             for (int i = 0; i < 3; i++) grpBtnPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
 
@@ -149,6 +149,11 @@ namespace IsaacModManager
             var btnGrpOnly = MakeBtn("仅启此组", (s, e) => ApplyGroupAction(true, true));
             var btnAllOn = MakeBtn("全部启用", (s, e) => SetAllMods(true));
             var btnAllOff = MakeBtn("全部禁用", (s, e) => SetAllMods(false));
+            var allRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
+            allRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            allRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            allRow.Controls.Add(btnAllOn, 0, 0);
+            allRow.Controls.Add(btnAllOff, 1, 0);
 
             grpBtnPanel.Controls.Add(btnNewGrp, 0, 0);
             grpBtnPanel.Controls.Add(btnRenGrp, 1, 0);
@@ -156,9 +161,8 @@ namespace IsaacModManager
             grpBtnPanel.Controls.Add(btnGrpOn, 0, 1);
             grpBtnPanel.Controls.Add(btnGrpOff, 1, 1);
             grpBtnPanel.Controls.Add(btnGrpOnly, 2, 1);
-            grpBtnPanel.Controls.Add(btnAllOn, 0, 2);
-            grpBtnPanel.Controls.Add(btnAllOff, 1, 2);
-            grpBtnPanel.SetColumnSpan(btnAllOff, 2);
+            grpBtnPanel.Controls.Add(allRow, 0, 2);
+            grpBtnPanel.SetColumnSpan(allRow, 3);
 
             tabGroups.Controls.Add(lstGroups);
             tabGroups.Controls.Add(grpBtnPanel);
@@ -247,6 +251,12 @@ namespace IsaacModManager
             detailBtns.Controls.Add(btnOpenFolder);
             detailBtns.Controls.Add(btnOpenWorkshop);
 
+            detailPanel.Resize += (s, e) =>
+            {
+                int w = Math.Max(160, detailPanel.ClientSize.Width - 16);
+                lblDetailTitle.MaximumSize = new Size(w, 0);
+                lblDetailMeta.MaximumSize = new Size(w, 0);
+            };
             detailPanel.Controls.Add(lblDetailTitle, 0, 0);
             detailPanel.Controls.Add(lblDetailMeta, 0, 1);
             detailPanel.Controls.Add(lblGrpTitle, 0, 2);
@@ -257,6 +267,24 @@ namespace IsaacModManager
 
             Controls.Add(splitLeft);
             Controls.Add(topPanel);
+
+            Load += (s, e) =>
+            {
+                float scale = 1f;
+                using (var g = CreateGraphics()) scale = Math.Max(1f, g.DpiX / 96f);
+                int leftW = (int)(276 * scale);
+                int rightW = (int)(300 * scale);
+                if (splitLeft.ClientSize.Width > leftW + 380)
+                {
+                    splitLeft.Panel1MinSize = Math.Min(leftW, 240);
+                    splitLeft.SplitterDistance = leftW;
+                }
+                if (splitRight.ClientSize.Width > rightW + 340)
+                {
+                    splitRight.Panel2MinSize = Math.Min(rightW, 260);
+                    splitRight.SplitterDistance = splitRight.ClientSize.Width - rightW;
+                }
+            };
         }
 
         Button MakeBtn(string text, EventHandler onClick)
