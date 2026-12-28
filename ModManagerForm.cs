@@ -18,6 +18,7 @@ namespace IsaacModManager
         public string LauncherPath { get; set; }
         public Dictionary<string, List<string>> Groups { get; set; }
         public Dictionary<string, List<string>> Presets { get; set; }
+        public Dictionary<string, string> Notes { get; set; }
 
         public AppConfig()
         {
@@ -25,6 +26,7 @@ namespace IsaacModManager
             LauncherPath = "";
             Groups = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             Presets = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            Notes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -61,6 +63,9 @@ namespace IsaacModManager
         string activeGroupKey = GroupAll;
         bool suppressItemCheck = false;
         bool suppressGroupCheck = false;
+        bool suppressNoteChange = false;
+        bool noteDirty = false;
+        ModInfo currentDetailMod = null;
 
         TextBox txtModsPath;
         Label lblStatus;
@@ -72,6 +77,7 @@ namespace IsaacModManager
         Label lblDetailTitle;
         Label lblDetailMeta;
         CheckedListBox clbModGroups;
+        TextBox txtNote;
         TextBox txtDescription;
         Button btnOpenFolder;
         Button btnOpenWorkshop;
@@ -211,10 +217,11 @@ namespace IsaacModManager
                 HideSelection = false,
                 MultiSelect = true
             };
-            lvMods.Columns.Add("模组名称", 250);
-            lvMods.Columns.Add("分组", 130);
-            lvMods.Columns.Add("版本", 68);
-            lvMods.Columns.Add("文件夹", 180);
+            lvMods.Columns.Add("模组名称", 210);
+            lvMods.Columns.Add("备注", 165);
+            lvMods.Columns.Add("分组", 115);
+            lvMods.Columns.Add("版本", 60);
+            lvMods.Columns.Add("文件夹", 160);
             lvMods.ItemCheck += LvMods_ItemCheck;
             lvMods.SelectedIndexChanged += (s, e) => UpdateDetailsPanel();
 
@@ -226,11 +233,14 @@ namespace IsaacModManager
             splitRight.Panel1.Controls.Add(searchPanel);
 
             // Right: Details
-            var detailPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8, 4, 4, 4) };
+            var detailPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 9, Padding = new Padding(8, 4, 4, 4) };
             detailPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            detailPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 145));
+            detailPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
+            detailPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+            detailPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             detailPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
@@ -241,6 +251,12 @@ namespace IsaacModManager
             clbModGroups = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
             clbModGroups.ItemCheck += ClbModGroups_ItemCheck;
 
+            var lblNoteTitle = new Label { Text = "自定义备注（自动保存，支持中文搜索）:", AutoSize = true, Margin = new Padding(0, 6, 0, 2) };
+            txtNote = new TextBox { Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical, Enabled = false };
+            txtNote.TextChanged += TxtNote_TextChanged;
+            txtNote.Leave += (s, e) => FlushNoteSave();
+
+            var lblDescTitle = new Label { Text = "模组原说明:", AutoSize = true, Margin = new Padding(0, 6, 0, 2) };
             txtDescription = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window };
 
             var detailBtns = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 4, 0, 0) };
@@ -261,12 +277,17 @@ namespace IsaacModManager
             detailPanel.Controls.Add(lblDetailMeta, 0, 1);
             detailPanel.Controls.Add(lblGrpTitle, 0, 2);
             detailPanel.Controls.Add(clbModGroups, 0, 3);
-            detailPanel.Controls.Add(txtDescription, 0, 4);
-            detailPanel.Controls.Add(detailBtns, 0, 5);
+            detailPanel.Controls.Add(lblNoteTitle, 0, 4);
+            detailPanel.Controls.Add(txtNote, 0, 5);
+            detailPanel.Controls.Add(lblDescTitle, 0, 6);
+            detailPanel.Controls.Add(txtDescription, 0, 7);
+            detailPanel.Controls.Add(detailBtns, 0, 8);
             splitRight.Panel2.Controls.Add(detailPanel);
 
             Controls.Add(splitLeft);
             Controls.Add(topPanel);
+
+            FormClosing += (s, e) => FlushNoteSave();
 
             Load += (s, e) =>
             {
@@ -306,8 +327,15 @@ namespace IsaacModManager
             }
             catch { }
 
-            if (config.Groups == null) config.Groups = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            if (config.Presets == null) config.Presets = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            config.Groups = config.Groups == null
+                ? new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, List<string>>(config.Groups, StringComparer.OrdinalIgnoreCase);
+            config.Presets = config.Presets == null
+                ? new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, List<string>>(config.Presets, StringComparer.OrdinalIgnoreCase);
+            config.Notes = config.Notes == null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(config.Notes, StringComparer.OrdinalIgnoreCase);
 
             if (string.IsNullOrEmpty(config.ModsPath) || !Directory.Exists(config.ModsPath))
                 config.ModsPath = DetectModsPath();
@@ -449,6 +477,59 @@ namespace IsaacModManager
             return m.Success ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Value.Trim()) : null;
         }
 
+        string GetModNote(string folder)
+        {
+            string val;
+            return (!string.IsNullOrEmpty(folder) && config.Notes.TryGetValue(folder, out val) && val != null) ? val : "";
+        }
+
+        string OneLine(string s)
+        {
+            return string.IsNullOrEmpty(s) ? "" : Regex.Replace(s.Trim(), @"\s+", " ");
+        }
+
+        void FlushNoteSave()
+        {
+            if (!noteDirty) return;
+            noteDirty = false;
+            SaveConfig();
+        }
+
+        void TxtNote_TextChanged(object sender, EventArgs e)
+        {
+            if (suppressNoteChange || currentDetailMod == null) return;
+            string val = (txtNote.Text ?? "").Trim();
+            if (val.Length == 0) config.Notes.Remove(currentDetailMod.FolderName);
+            else config.Notes[currentDetailMod.FolderName] = val;
+            noteDirty = true;
+
+            string display = OneLine(val);
+            foreach (ListViewItem li in lvMods.Items)
+            {
+                var m = li.Tag as ModInfo;
+                if (m != null && m.FolderName.Equals(currentDetailMod.FolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (li.SubItems.Count > 1) li.SubItems[1].Text = display;
+                    break;
+                }
+            }
+        }
+
+        void EditSelectedModNote()
+        {
+            if (lvMods.SelectedItems.Count == 0) return;
+            var m = (ModInfo)lvMods.SelectedItems[0].Tag;
+            string cur = GetModNote(m.FolderName);
+            string next = PromptText("编辑模组备注", "为「" + m.DisplayName + "」设置中文备注（留空清除）:", cur);
+            if (next == null) return;
+            if (next.Length == 0) config.Notes.Remove(m.FolderName);
+            else config.Notes[m.FolderName] = next;
+            noteDirty = false;
+            SaveConfig();
+            PopulateModList();
+            UpdateDetailsPanel();
+        }
+
         List<string> GetGroupsForMod(string folder)
         {
             var res = new List<string>();
@@ -544,15 +625,18 @@ namespace IsaacModManager
                 if (activeGroupKey == GroupUngrouped && groups.Count > 0) continue;
                 if (IsCustomGroupSelected() && !groups.Contains(activeGroupKey, StringComparer.OrdinalIgnoreCase)) continue;
 
+                string note = GetModNote(m.FolderName);
                 if (q.Length > 0)
                 {
                     bool hit = m.DisplayName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+                        || note.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
                         || m.FolderName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
                         || m.WorkshopId.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
                     if (!hit) continue;
                 }
 
                 var li = new ListViewItem(m.DisplayName) { Checked = m.Enabled, Tag = m };
+                li.SubItems.Add(OneLine(note));
                 li.SubItems.Add(string.Join(", ", groups));
                 li.SubItems.Add(m.Version);
                 li.SubItems.Add(m.FolderName);
@@ -621,27 +705,36 @@ namespace IsaacModManager
 
         void UpdateDetailsPanel()
         {
+            FlushNoteSave();
             suppressGroupCheck = true;
+            suppressNoteChange = true;
             clbModGroups.Items.Clear();
 
             if (lvMods.SelectedItems.Count == 0)
             {
+                currentDetailMod = null;
                 lblDetailTitle.Text = "未选中模组";
                 lblDetailMeta.Text = "";
+                txtNote.Text = "";
+                txtNote.Enabled = false;
                 txtDescription.Text = "";
                 btnOpenFolder.Enabled = false;
                 btnOpenWorkshop.Enabled = false;
                 clbModGroups.Enabled = false;
+                suppressNoteChange = false;
                 suppressGroupCheck = false;
                 return;
             }
 
             var m = (ModInfo)lvMods.SelectedItems[0].Tag;
+            currentDetailMod = m;
             lblDetailTitle.Text = m.DisplayName;
             lblDetailMeta.Text = string.Format("文件夹: {0}\r\n版本: {1}    工坊 ID: {2}",
                 m.FolderName,
                 string.IsNullOrEmpty(m.Version) ? "-" : m.Version,
                 string.IsNullOrEmpty(m.WorkshopId) ? "本地模组" : m.WorkshopId);
+            txtNote.Text = GetModNote(m.FolderName);
+            txtNote.Enabled = true;
             txtDescription.Text = string.IsNullOrEmpty(m.Description) ? "（无说明）" : m.Description;
             btnOpenFolder.Enabled = true;
             btnOpenWorkshop.Enabled = !string.IsNullOrEmpty(m.WorkshopId);
@@ -652,6 +745,7 @@ namespace IsaacModManager
                 bool inGrp = config.Groups[g].Contains(m.FolderName, StringComparer.OrdinalIgnoreCase);
                 clbModGroups.Items.Add(g, inGrp);
             }
+            suppressNoteChange = false;
             suppressGroupCheck = false;
         }
 
@@ -726,6 +820,7 @@ namespace IsaacModManager
             if (selected.Count == 1)
             {
                 ctxMod.Items.Add(new ToolStripSeparator());
+                ctxMod.Items.Add("编辑自定义备注...", null, (s, ev) => EditSelectedModNote());
                 ctxMod.Items.Add("打开模组目录", null, (s, ev) => OpenSelectedFolder());
                 if (!string.IsNullOrEmpty(selected[0].WorkshopId))
                     ctxMod.Items.Add("打开创意工坊页面", null, (s, ev) => OpenSelectedWorkshop());
@@ -888,11 +983,12 @@ namespace IsaacModManager
 
         void ExportPresets()
         {
+            FlushNoteSave();
             using (var dlg = new SaveFileDialog { Filter = "JSON 文件 (*.json)|*.json", FileName = "isaac-presets.json" })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(dlg.FileName, json.Serialize(new { Groups = config.Groups, Presets = config.Presets }), new UTF8Encoding(false));
-                MessageBox.Show("已导出分组与预设。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                File.WriteAllText(dlg.FileName, json.Serialize(new { Groups = config.Groups, Presets = config.Presets, Notes = config.Notes }), new UTF8Encoding(false));
+                MessageBox.Show("已导出分组、预设与备注。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -908,13 +1004,16 @@ namespace IsaacModManager
                         foreach (var kv in data.Groups) config.Groups[kv.Key] = kv.Value ?? new List<string>();
                     if (data != null && data.Presets != null)
                         foreach (var kv in data.Presets) config.Presets[kv.Key] = kv.Value ?? new List<string>();
+                    if (data != null && data.Notes != null)
+                        foreach (var kv in data.Notes)
+                            if (!string.IsNullOrWhiteSpace(kv.Value)) config.Notes[kv.Key] = kv.Value.Trim();
                     SaveConfig();
                     PopulateGroupsList();
                     PopulatePresetsList();
                     PopulateModList();
                     UpdateStatus();
                     UpdateDetailsPanel();
-                    MessageBox.Show("已合并导入分组与预设。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("已合并导入分组、预设与备注。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
